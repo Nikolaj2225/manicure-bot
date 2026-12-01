@@ -3,6 +3,7 @@ import logging
 import os
 from datetime import datetime, date, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
@@ -995,15 +996,22 @@ async def admin_today(message: Message):
 
 # ===== Reminders =====
 async def reminder_loop():
+    tz = ZoneInfo(TIMEZONE)
     while True:
         try:
             upcoming = get_upcoming_for_reminders()
-            now = datetime.now()
+            now = datetime.now(tz)
             for b in upcoming:
-                booking_dt = datetime.fromisoformat(f"{b['booking_date']} {b['start_time']}")
+                if not b.get("user_id") or b["user_id"] == 0:
+                    continue  # нет Telegram ID — некому писать
+                try:
+                    booking_dt = datetime.fromisoformat(f"{b['booking_date']} {b['start_time']}").replace(tzinfo=tz)
+                except Exception:
+                    continue
                 hours_left = (booking_dt - now).total_seconds() / 3600
+                # Отправляем, если осталось примерно 24ч или 2ч (окно пошире)
                 for rh in REMINDER_HOURS:
-                    if rh - 0.5 <= hours_left <= rh + 0.5 and not b["reminder_sent"]:
+                    if rh - 1 <= hours_left <= rh + 0.5 and not b["reminder_sent"]:
                         try:
                             await bot.send_message(
                                 b["user_id"],
@@ -1013,11 +1021,13 @@ async def reminder_loop():
                                 "Ждём вас! Если нужно перенести — отмените и запишитесь заново."
                             )
                             mark_reminder_sent(b["id"])
+                            logger.info(f"Напоминание отправлено для записи #{b['id']}")
                         except Exception as e:
                             logger.warning(f"Не удалось отправить напоминание {b['id']}: {e}")
+                        break  # одно напоминание за проход
         except Exception as e:
             logger.error(f"Ошибка в reminder_loop: {e}")
-        await asyncio.sleep(1800)  # каждые 30 минут
+        await asyncio.sleep(600)  # каждые 10 минут
 
 # ===== Startup =====
 async def health(request):
