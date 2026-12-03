@@ -3,7 +3,11 @@ from datetime import datetime, date, time, timedelta
 from typing import List, Optional, Dict, Any
 import os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "bookings.db")
+# На Railway используем постоянный том /data, локально — рядом с файлом
+if os.path.isdir("/data"):
+    DB_PATH = "/data/bookings.db"
+else:
+    DB_PATH = os.path.join(os.path.dirname(__file__), "bookings.db")
 
 def get_connection():
     conn = sqlite3.connect(DB_PATH)
